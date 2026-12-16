@@ -1,34 +1,75 @@
+<div align="center">
+
+<img src="assets/icon-192.png" width="96" alt="PoolMate logo: three drops flowing into one tube" />
+
 # PoolMate
 
-**PoolMate** plans library pools, normalisations, dilutions and flow-cell loading, and writes
-the **Eppendorf epMotion** protocol that does the liquid handling: an `.export52` that imports
-straight into epBlue, plus a printable deck setup sheet and a bench checklist. It runs in your
-browser: **no install, no server, and nothing you type or load leaves your computer.**
+**Plan library pools, normalizations, dilutions and flow-cell loading, then pipette them by hand or let an Eppendorf epMotion do it.**
 
-## ▶ Use it now
+[![Open the app](https://img.shields.io/badge/Open%20the%20app-akmartian.github.io%2Fpoolmate-1f6fd1?style=for-the-badge)](https://akmartian.github.io/poolmate/)
 
-**https://akmartian.github.io/poolmate/**
+[![Release](https://img.shields.io/github/v/release/AKMARTIAN/poolmate?color=1f6fd1)](https://github.com/AKMARTIAN/poolmate/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+![Runs in your browser](https://img.shields.io/badge/runs%20in-your%20browser-informational)
+![No install](https://img.shields.io/badge/no-install-success)
+![epMotion 5073t · 5075t](https://img.shields.io/badge/epMotion-5073t%20%C2%B7%205075t-555)
 
-Any modern browser (Chrome, Edge, Safari, Firefox). It supports the **epMotion 5073t** and
-**epMotion 5075t**, and works without a robot too.
+</div>
 
-## No robot? Use it as a calculator
+---
 
-Pick the job (pool, normalize or dilute), then under **Who pipettes?** choose **Me, by hand**.
-The deck, the instrument and the protocol disappear; you enter what you measured and what you
-want, and get the steps to pipette in order:
+## What it is
 
-- every tube named by what goes in it (`LIB4-D1`, `LIB4-N`, `POOL`, `LOAD`), never a position;
-- buffer first, then sample, with the mix after each one;
-- nothing below the **smallest volume you will pipette** (1 µL unless you change it). Anything
-  smaller is diluted first or the pool is scaled up, as you choose;
-- the **Bench sheet** tab prints it, or saves it as a PDF, with tick boxes and sign-off lines,
-  downloads it as a plain `.txt`, or opens it as a checklist for your phone.
+PoolMate is a single-page web app for the arithmetic between quantification and the sequencer.
+Enter what you measured; it works out every volume, then gives you the result in whichever form you need:
 
-The numbers come from the same calculation the robot protocol uses. With the same inputs and
-the same smallest volume, the two give the same volumes.
+- **an epMotion protocol** (`.export52`) that imports straight into epBlue, with a deck setup sheet, or
+- **steps to pipette by hand**, as a printable bench sheet, a text file or a checklist on your phone.
 
-## Set up your instrument first
+Both come from the same calculation. Nothing is installed and nothing you type leaves your computer.
+
+**Use it now:** <https://akmartian.github.io/poolmate/>
+
+## Screenshots
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/00_showcase_dark.png" />
+  <img src="screenshots/00_showcase_light.png" alt="PoolMate at a glance: the epMotion 5075t deck, the bench checklist on a phone, a pool of eight libraries with every volume and the tube to load, and a normalization written out as steps to pipette by hand" />
+</picture>
+
+More screenshots, in light and dark, are in [`screenshots`](screenshots/README.md).
+
+## Features
+
+- **Pool** from the endpoint: say what has to be in the tube at the end (4 nM in 50 µL, say) and PoolMate works out how strong to pool, whether one tube will do or a second dilution is needed, and which tube is the one you load. Or pool to a set concentration, a total or per-sample amount, or an equal volume from each.
+- **Concentrations as measured:** ng/µL with a fragment size, pg/µL, or nM. A **share** per library makes a pool deliberately uneven (80/20, or 4 and 1).
+- **Normalize** every library to one concentration, or **Dilute** each sample to its own target and volume. Anything too strong for one step is diluted in stages, each mixed before the next draws from it.
+- **Load** an Oxford Nanopore or Illumina flow cell from one pool or several, with presets from the kit handbooks.
+- **By hand:** choose **Me, by hand** and you get no deck and no protocol, just the steps. Every tube is named by what goes in it (`LIB04-D1`, `LIB04-N`, `POOL`, `LOAD`), the buffer goes in first, and nothing falls below the smallest volume you pipette.
+- **For the epMotion:** a protocol for the **5073t** or **5075t**, a drag-and-drop deck, a setup sheet, and checks before export (tips on the deck, labware where the steps expect it, nothing shaken while hot). Worklist CSVs too, from the same plan.
+
+### Take it to the lab
+
+| Output | Use it for |
+|---|---|
+| **Bench sheet (PDF)** | Print or file it: numbered steps with tick boxes and operator, date and checked-by lines. |
+| **Text file (.txt)** | A lab notebook, an ELN or an email. |
+| **Phone checklist** | Tick each step off at the bench. It keeps your place if the screen locks, and can be saved as a page of its own. |
+| **epMotion protocol (.export52)** | Import into epBlue and run. Needs your instrument set up first (below). |
+| **Deck setup sheet** | What goes where on the deck, and what to load into each tube. |
+
+## Quick start
+
+**By hand (no robot, nothing to set up):**
+
+1. Open **<https://akmartian.github.io/poolmate/>**.
+2. Pick the job (**Pool**, **Normalize** or **Dilute**), then **Me, by hand** under *Who pipettes?*.
+3. Enter your samples and what you want. The steps appear as you type.
+4. Open the **Bench sheet** tab to print it, download it, or open the checklist.
+
+**With an epMotion:** set your instrument up once (below), then build the run the same way and download the `.export52` from **Review & export**.
+
+## Set up your instrument
 
 PoolMate opens on two **example instruments**, an example 5073t and an example 5075t. You can
 plan anything with them: pools, dilutions, worklists, the setup sheet and the checklist.
@@ -45,23 +86,6 @@ To write an `.export52`, PoolMate needs two things only your own instrument can 
 It is kept in your browser. **Export instrument file** saves it as a
 `.poolmate-instrument.json`, so one person can set up a lab's machines and everyone else loads
 that file with the same button.
-
-## What it does
-
-- **Pool** — from the endpoint (what has to be in the tube at the end, and each library's
-  share of it) or for a fixed pooling script. Concentrations in ng/µL with fragment size, or
-  nM; a per-library share makes a pool deliberately uneven. A library too strong for one
-  dilution step is diluted in stages, each mixed before the next draws from it.
-- **Normalize** and **Dilute** — every library to one concentration, or each sample to its
-  own target, with serial steps where one is not enough.
-- **Load** — what to put on an Oxford Nanopore or Illumina flow cell, from one pool or
-  several, with the bench steps.
-- **Bead clean-up and master mix** — column workflows on the plate, built from menus.
-- **Checks before export** — volumes inside a tool that is on the deck, labware where the
-  steps expect it, nothing shaken while hot, no liquid into a column you marked as used.
-- **Take to the lab** — the whole job as a tick-off checklist, as a PDF sheet or a page of
-  its own for a phone at the bench.
-- **Worklists** — `DNA.csv`, `Buffer.csv` and the rest, from the same plan as the protocol.
 
 ## Before you trust a run
 
@@ -91,6 +115,8 @@ that file with the same button.
 | `CHANGELOG.md` | Every version. A new version heading here tags and releases itself. |
 | `Buffer.csv`, `DNA.csv` | The epMotion worklist templates the worklists match. |
 | `*.pdf` | User guides (written for v28). |
+| `assets/` | The logo and icons. |
+| `screenshots/` | The pictures on this page, in light and dark ([list](screenshots/README.md)). |
 
 ## Not affiliated with Eppendorf
 

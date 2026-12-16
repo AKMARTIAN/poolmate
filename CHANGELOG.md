@@ -5,6 +5,17 @@ Version history of PoolMate. Archived snapshots live in `versions/`. Up to and i
 the epMotion Protocol Builder and was a lab download only. From **v30** the merged program is
 public again, at the same address. From **v31** it also works without a robot.
 
+## v32 — A logo, and a proper front page
+
+- **PoolMate has a logo:** three drops flowing into one tube. It is in the app header, the
+  browser tab and the home-screen icon. The files are in `assets/`.
+- **The GitHub page** now opens with the logo, badges, a light and dark showcase picture,
+  and a quick start for both ways of working. Screenshots of every part are in
+  `screenshots/`.
+- The **Who pipettes?** cards are left-aligned like every other card.
+- In by-hand mode, the phone checklist points to **Print / save PDF** on the Bench sheet
+  tab, not to the deck setup sheet that by-hand mode does not have.
+
 ## v31 — No robot? PoolMate works by hand
 
 Pool, Normalize and Dilute now ask **Who pipettes?** Choose **Me, by hand** and PoolMate is a

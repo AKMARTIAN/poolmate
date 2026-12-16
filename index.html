@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PoolMate</title>
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"%3E%3Cdefs%3E%3ClinearGradient id="bg" x1="0" y1="0" x2="1" y2="1"%3E%3Cstop offset="0" stop-color="#2f86ec"/%3E%3Cstop offset="1" stop-color="#1450a3"/%3E%3C/linearGradient%3E%3ClinearGradient id="mix" x1="0" y1="0" x2="1" y2="1"%3E%3Cstop offset="0" stop-color="#ffc857"/%3E%3Cstop offset=".5" stop-color="#6ee7c8"/%3E%3Cstop offset="1" stop-color="#ff8fab"/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width="512" height="512" rx="112" fill="url(#bg)"/%3E%3Cpath d="M142 160 C142 200 228 190 228 236" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="12" stroke-linecap="round"/%3E%3Cpath d="M256 160 C256 200 256 190 256 236" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="12" stroke-linecap="round"/%3E%3Cpath d="M370 160 C370 200 284 190 284 236" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="12" stroke-linecap="round"/%3E%3Cpath d="M142 67.0 C148.0 86.5 172 106.0 172 122.5 A30 30 0 0 1 112 122.5 C112 106.0 136.0 86.5 142 67.0 Z" fill="#ffc857"/%3E%3Cpath d="M256 67.0 C262.0 86.5 286 106.0 286 122.5 A30 30 0 0 1 226 122.5 C226 106.0 250.0 86.5 256 67.0 Z" fill="#6ee7c8"/%3E%3Cpath d="M370 67.0 C376.0 86.5 400 106.0 400 122.5 A30 30 0 0 1 340 122.5 C340 106.0 364.0 86.5 370 67.0 Z" fill="#ff8fab"/%3E%3Cpath d="M197 300 H315 V344 L267 436 Q256 454 245 436 L197 344 Z" fill="url(#mix)"/%3E%3Cpath d="M184 262 H328 V348 L272 444 Q256 470 240 444 L184 348 Z" fill="none" stroke="#ffffff" stroke-width="18" stroke-linejoin="round"/%3E%3Crect x="164" y="236" width="184" height="34" rx="13" fill="#ffffff"/%3E%3C/svg%3E">
 <style>:root {
   --bg: #f4f6f9; --panel: #ffffff; --panel-2: #f8f9fb; --line: #e2e6ec; --line-2: #cfd6df;
   --ink: #18202b; --ink-2: #4a5566; --ink-3: #7b8696;
@@ -46,7 +48,8 @@ svg { display: block; }
 .top { position: sticky; top: 0; z-index: 20; background: var(--panel); border-bottom: 1px solid var(--line); }
 .top-in { display: flex; align-items: center; gap: 14px; padding: 10px 18px; flex-wrap: wrap; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; }
-.brand .mark { width: 30px; height: 30px; border-radius: 8px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; }
+.brand .mark { width: 34px; height: 34px; display: grid; place-items: center; }
+.brand .mark .logo { width: 34px; height: 34px; display: block; }
 .brand small { display: block; font-weight: 500; color: var(--ink-3); font-size: 11.5px; }
 .brand .ver { font-size: 11px; font-weight: 700; color: var(--ink-3); margin-left: 6px; letter-spacing: 0;
   border: 1px solid var(--line-2); border-radius: 999px; padding: 1px 7px; vertical-align: 2px; }
@@ -308,7 +311,7 @@ ol.next li { margin: 3px 0; }
 
 /* ---------------------------------------------------------------- Pool tab */
 .pcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
-.pcard { display: flex; gap: 9px; align-items: center; border: 1.5px solid var(--line); background: var(--panel); border-radius: var(--r-sm); padding: 9px 11px; cursor: pointer; }
+.pcard { display: flex; gap: 9px; align-items: center; text-align: left; border: 1.5px solid var(--line); background: var(--panel); border-radius: var(--r-sm); padding: 9px 11px; cursor: pointer; }
 .pcard:hover { border-color: var(--line-2); background: var(--panel-2); }
 .pcard.on { border-color: var(--accent); background: var(--accent-soft); }
 .pcard input { position: absolute; opacity: 0; pointer-events: none; }
@@ -558,7 +561,7 @@ ol.bench li .d { font-size: 12px; color: var(--ink-3); }
 <body>
 <header class="top">
   <div class="top-in">
-    <div class="brand"><div class="mark"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8M9 3v5l-4.5 8.5A3 3 0 0 0 7.2 21h9.6a3 3 0 0 0 2.7-4.5L15 8V3"/><path d="M7 15h10"/></svg></div><div>PoolMate<span class="ver" id="ver"></span><small>pool, dilute, load — and write the epMotion protocol</small></div></div>
+    <div class="brand"><div class="mark"><svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><defs><linearGradient id="pmbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f86ec"/><stop offset="1" stop-color="#1450a3"/></linearGradient><linearGradient id="pmmix" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffc857"/><stop offset=".5" stop-color="#6ee7c8"/><stop offset="1" stop-color="#ff8fab"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#pmbg)"/><path d="M142 160 C142 200 228 190 228 236" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="12" stroke-linecap="round"/><path d="M256 160 C256 200 256 190 256 236" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="12" stroke-linecap="round"/><path d="M370 160 C370 200 284 190 284 236" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="12" stroke-linecap="round"/><path d="M142 67.0 C148.0 86.5 172 106.0 172 122.5 A30 30 0 0 1 112 122.5 C112 106.0 136.0 86.5 142 67.0 Z" fill="#ffc857"/><path d="M256 67.0 C262.0 86.5 286 106.0 286 122.5 A30 30 0 0 1 226 122.5 C226 106.0 250.0 86.5 256 67.0 Z" fill="#6ee7c8"/><path d="M370 67.0 C376.0 86.5 400 106.0 400 122.5 A30 30 0 0 1 340 122.5 C340 106.0 364.0 86.5 370 67.0 Z" fill="#ff8fab"/><path d="M197 300 H315 V344 L267 436 Q256 454 245 436 L197 344 Z" fill="url(#pmmix)"/><path d="M184 262 H328 V348 L272 444 Q256 470 240 444 L184 348 Z" fill="none" stroke="#ffffff" stroke-width="18" stroke-linejoin="round"/><rect x="164" y="236" width="184" height="34" rx="13" fill="#ffffff"/></svg></div><div>PoolMate<span class="ver" id="ver"></span><small>pool, dilute, load — and write the epMotion protocol</small></div></div>
     <div class="pname"><label for="pname">Program name</label><input id="pname" spellcheck="false" autocomplete="off"></div>
     <div class="seg" id="inst" role="group" aria-label="Instrument"></div>
     <div class="spacer"></div>
@@ -606,7 +609,7 @@ ol.bench li .d { font-size: 12px; color: var(--ink-3); }
   </div>
   <div class="lab-bar"><div class="lab-bar-fill" id="labBarFill"></div></div>
   <div class="lab-steps" id="labStepList"></div>
-  <div class="lab-foot">Tap a line to tick it off. Your place is kept if the page reloads. For a fixed copy to print or file, use the <b>deck setup sheet</b> on Review &amp; export.</div>
+  <div class="lab-foot">Tap a line to tick it off. Your place is kept if the page reloads. <span id="labFixed">For a fixed copy to print or file, use the <b>deck setup sheet</b> on Review &amp; export.</span></div>
 </div>
 <script>window.EP_DEPOT_XML = {};</script>
 <script>window.EP_PROFILES = {
@@ -742,7 +745,7 @@ ol.bench li .d { font-size: 12px; color: var(--ink-3); }
    * sheet's footer and the provenance stamped into every plan file. Inside the IIFE: every
    * script ends up concatenated into one page, so nothing of ours belongs in global scope. */
   const APP = 'PoolMate';
-  const VERSION = 'v31';
+  const VERSION = 'v32';
 
   // ------------------------------------------------------------------ instruments
   /* Two kinds of thing describe an instrument, and only one of them is the same for everyone.
@@ -7462,6 +7465,7 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
     $('#labTitle').textContent = lab.title;
     $('#labSub').textContent = lab.sub || '';
     $('#labCount').textContent = d + ' of ' + n + ' done';
+    const fx = $('#labFixed'); if (fx) fx.innerHTML = HAND() ? 'For a copy to print or file, use <b>Print / save PDF</b> on the Bench sheet tab.' : 'For a fixed copy to print or file, use the <b>deck setup sheet</b> on Review &amp; export.';
     $('#labBarFill').style.width = n ? (d / n * 100).toFixed(1) + '%' : '0';
     $('#labStepList').innerHTML = labListHtml();
   }
