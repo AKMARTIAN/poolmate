@@ -1,0 +1,39 @@
+# Every version bump gets a tag and a GitHub release, with no separate step to forget.
+#
+# A version bump is a new "## vN — title" heading at the top of CHANGELOG.md. When a push
+# to main carries one whose tag does not exist yet, this tags that commit vN and publishes
+# a release titled from the heading, with the section under it as the notes. A push whose
+# top version is already released does nothing, so re-running it is always safe.
+name: release
+on:
+  push:
+    branches: [main]
+    paths: [CHANGELOG.md]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag and release the top CHANGELOG version if it is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          heading=$(grep -m1 -E '^## v[0-9]+ ' CHANGELOG.md || true)
+          if [ -z "$heading" ]; then echo "No '## vN' heading in CHANGELOG.md."; exit 1; fi
+          tag=$(echo "$heading" | awk '{print $2}')
+          title=${heading#'## '}
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            echo "$tag is already tagged; nothing to release."; exit 0
+          fi
+          # The section: everything after the heading up to the next version heading.
+          awk -v h="$heading" '$0==h{on=1;next} on&&/^## v[0-9]+ /{exit} on' CHANGELOG.md > notes.md
+          if [ -f "versions/PoolMate_$tag.html" ]; then
+            printf 'The archived snapshot is `versions/PoolMate_%s.html`.\n\n' "$tag" | cat - notes.md > n && mv n notes.md
+          fi
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$title" --notes-file notes.md --latest
+          echo "Released $tag: $title"
