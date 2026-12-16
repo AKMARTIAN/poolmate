@@ -3,7 +3,29 @@
 Version history of PoolMate. Archived snapshots live in `versions/`. Up to and including
 **v28** this was a standalone planner served from `index.html` here. **v29** merged it with
 the epMotion Protocol Builder and was a lab download only. From **v30** the merged program is
-public again, at the same address.
+public again, at the same address. From **v31** it also works without a robot.
+
+## v31 — No robot? PoolMate works by hand
+
+Pool, Normalize and Dilute now ask **Who pipettes?** Choose **Me, by hand** and PoolMate is a
+calculator with a bench sheet: no instrument, no deck, no protocol, nothing to set up first.
+
+- **The same arithmetic as the robot.** A by-hand job is solved by the robot's own solver, on a
+  copy with every vessel a 1.5 mL tube. Only two things change: the smallest volume is yours
+  (1 µL unless you set it), and there is no tip-range check. With the same inputs and the same
+  smallest volume, both give the same volumes. `test/hand.mjs` checks this.
+- **Steps, not tables.** Each tube is named by what goes in it: `HOT-D1` and `HOT-D2` for a
+  serial dilution, `LIB4-N` for a normalized library, `S3-DIL` for a diluted sample, `POOL`
+  and `LOAD` for the pool and the loading dilution. Positions are never mentioned. Buffer goes
+  in first, the sample after, and every step says when to mix.
+- **Bench sheet tab** (in place of Review & export): **Print / save PDF** gives a sheet with
+  tick boxes, a numbered step list and operator/date/checked-by lines. **Download .txt**
+  gives a plain text copy for a lab notebook. **Open the checklist** works on a phone and can
+  be saved as a page of its own. If the Load tab has a sequencer set up, its steps follow on.
+- **Fix:** the buffer total under a pool or dilution job counted only the first step of a
+  serial dilution. It now counts every step. The protocol was never short: what the operator
+  loads has always been worked out from the commands. Only the figure on screen and in the
+  plan file was low.
 
 ## v30 — PoolMate is public again, and sets itself up for your instrument
 

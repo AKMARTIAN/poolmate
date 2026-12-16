@@ -10,7 +10,23 @@ browser: **no install, no server, and nothing you type or load leaves your compu
 **https://akmartian.github.io/poolmate/**
 
 Any modern browser (Chrome, Edge, Safari, Firefox). It supports the **epMotion 5073t** and
-**epMotion 5075t**.
+**epMotion 5075t**, and works without a robot too.
+
+## No robot? Use it as a calculator
+
+Pick the job (pool, normalize or dilute), then under **Who pipettes?** choose **Me, by hand**.
+The deck, the instrument and the protocol disappear; you enter what you measured and what you
+want, and get the steps to pipette in order:
+
+- every tube named by what goes in it (`LIB4-D1`, `LIB4-N`, `POOL`, `LOAD`), never a position;
+- buffer first, then sample, with the mix after each one;
+- nothing below the **smallest volume you will pipette** (1 µL unless you change it). Anything
+  smaller is diluted first or the pool is scaled up, as you choose;
+- the **Bench sheet** tab prints it, or saves it as a PDF, with tick boxes and sign-off lines,
+  downloads it as a plain `.txt`, or opens it as a checklist for your phone.
+
+The numbers come from the same calculation the robot protocol uses. With the same inputs and
+the same smallest volume, the two give the same volumes.
 
 ## Set up your instrument first
 

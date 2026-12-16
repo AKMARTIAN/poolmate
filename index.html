@@ -530,6 +530,29 @@ table.t td.r, table.t th.r { text-align: right; font-variant-numeric: tabular-nu
 /* footer: what has not run yet, the archive, whose trademarks */
 .about { max-width: 1500px; margin: 8px auto 40px; padding: 16px 20px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; line-height: 1.55; }
 .about p { margin: 0 0 8px; } .about b { color: var(--text); } .about a { color: inherit; text-decoration: underline; }
+
+/* ---------------------------------------------------------------- by hand */
+ol.bench { margin: 0; padding-left: 26px; display: grid; gap: 6px; }
+ol.bench li { line-height: 1.4; }
+ol.bench li .d { font-size: 12px; color: var(--ink-3); }
+#benchprint { display: none; }
+@media print {
+  body.bench-print > *:not(#benchprint) { display: none !important; }
+  body.bench-print #benchprint { display: block; color: #000; font: 11pt/1.4 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  #benchprint h1 { font-size: 17pt; margin: 0 0 2pt; }
+  #benchprint h2 { font-size: 10pt; text-transform: uppercase; letter-spacing: .06em; margin: 14pt 0 4pt; border-bottom: 1px solid #000; padding-bottom: 2pt; }
+  #benchprint .bp-sub, #benchprint .bp-foot { color: #444; font-size: 9pt; margin: 0 0 6pt; }
+  #benchprint .bp-sum { margin: 2pt 0; font-weight: 600; }
+  #benchprint table { width: 100%; border-collapse: collapse; }
+  #benchprint .bp-sign td { border: 1px solid #000; padding: 6pt 5pt; font-size: 9pt; }
+  #benchprint .bp-sign td:nth-child(odd) { width: 10%; color: #444; }
+  #benchprint .bp-steps tr { break-inside: avoid; }
+  #benchprint .bp-steps td { padding: 4pt 4pt; vertical-align: top; border-bottom: 1px solid #ccc; }
+  #benchprint .bp-box { width: 16pt; font-size: 13pt; line-height: 1; }
+  #benchprint .bp-n { width: 18pt; color: #444; }
+  #benchprint .bp-d { font-size: 9pt; color: #444; }
+  #benchprint .bp-foot { margin-top: 14pt; }
+}
 </style>
 </head>
 <body>
@@ -558,7 +581,7 @@ table.t td.r, table.t th.r { text-align: right; font-variant-numeric: tabular-nu
   <p><b>Not yet run on an instrument</b> — watch the first of these and use material you can afford to lose:
     pooling with the dilutions done inside the run, the 3-trough reservoir rack on the 5075t, and tempering below 10&nbsp;°C on the 5073t.
     The checks flag each one. Presets are starting points: check volumes and concentrations against your own kit SOP, and every protocol in epBlue’s simulation before you run it.</p>
-  <p>Runs in your browser: nothing you type or load is uploaded. Supports the epMotion 5073t and 5075t.
+  <p>Runs in your browser: nothing you type or load is uploaded. Supports the epMotion 5073t and 5075t, or no robot at all: choose <b>Me, by hand</b> on the Run tab for the numbers as steps to pipette.
     The previous version, <a href="https://akmartian.github.io/poolmate/versions/PoolMate_v28.html" target="_blank" rel="noopener">PoolMate v28</a>, is archived and still runs.
     <a href="https://github.com/AKMARTIAN/poolmate" target="_blank" rel="noopener">Source, changes and licence (MIT)</a>.</p>
   <p class="muted">Not affiliated with or endorsed by Eppendorf. Eppendorf, epMotion and epBlue are trademarks of Eppendorf SE.</p>
@@ -719,7 +742,7 @@ table.t td.r, table.t th.r { text-align: right; font-variant-numeric: tabular-nu
    * sheet's footer and the provenance stamped into every plan file. Inside the IIFE: every
    * script ends up concatenated into one page, so nothing of ours belongs in global scope. */
   const APP = 'PoolMate';
-  const VERSION = 'v30';
+  const VERSION = 'v31';
 
   // ------------------------------------------------------------------ instruments
   /* Two kinds of thing describe an instrument, and only one of them is the same for everyone.
@@ -886,7 +909,8 @@ table.t td.r, table.t th.r { text-align: right; font-variant-numeric: tabular-nu
        dilution is split into stages (1:100 becomes two steps of about 1:10), each into a
        fresh vessel and mixed before the next draws from it. */
   const MIN_DRAW = 2, MAX_STEP_FACTOR = 20;
-  const minDraw = s => Math.max(MIN_DRAW, +(s && s.minTransfer) > 0 ? +s.minTransfer : 0);
+  const minDraw = s => s && s._hand ? (+s._handMin > 0 ? +s._handMin : 1)
+    : Math.max(MIN_DRAW, +(s && s.minTransfer) > 0 ? +s.minTransfer : 0);
   const TUBE_MAX = 1500, TUBE_DEAD = 15, WELL_NOMINAL = 250, WELL_MAX = 325;
   const RES_DEAD = 3000, RES_MIN = 5000, RES_MAX = 30000;
   const ROWS = 'ABCDEFGH';
@@ -2524,8 +2548,164 @@ table.t td.r, table.t th.r { text-align: right; font-variant-numeric: tabular-nu
           '. A library carrying a small share moves the pool proportionally less when its transfer is off, so lifting it to the full aim would cost the others far more than it buys.' : '');
     return res;
   }
+  /* ---------------------------------------------------------------- by hand
+   * The same arithmetic with nobody's deck in it.
+   *
+   * Someone pooling at the bench needs the numbers and nothing about positions, racks or
+   * tips. Rather than a second calculator - which would sooner or later disagree with the
+   * one the robot uses - a by-hand project is solved by THIS solver, on a throwaway copy
+   * of the step that puts every sample and every dilution somewhere the solver accepts:
+   * the samples down a virtual plate, the pool and the loading dilution in virtual tubes.
+   * Nothing on that copy is ever shown. What changes for a human is only what has to:
+   *   - the smallest volume is the one the analyst pipettes (P.handMin, 1 uL unless set),
+   *     not the 2 uL tip floor, and there is no tip-range check at all;
+   *   - every vessel is a 1.5 mL tube, so no plate-well ceiling applies.
+   * Everything else - the dilution series, the scaling, the endpoint search, the reachable
+   * volume checks - is the robot's own, so the two can never give different volumes for the
+   * same inputs and the same minimum. */
+  const HAND_MIN = 1;
+  function handMinOf(P) { return +(P && P.handMin) > 0 ? +P.handMin : HAND_MIN; }
+  function handProject(P, s) {
+    const rows = poolRows(s);
+    const samples = (s.samples || []).map(x => {
+      const i = rows.indexOf(x);
+      return i < 0 ? Object.assign({}, x) : Object.assign({}, x, { well: wellName(Math.floor(i / 8), i % 8), tube: 0 });
+    });
+    const buf = { id: '_buf', name: (P && P.handBuffer) || 'buffer', kind: 'aqueous', where: 'tube', pos: 0 };
+    const H = {
+      instrument: P.instrument, deck: {}, spentCols: [], sampleCol: 1, startRow: 0, samples: 1, sampleVol: 0,
+      reagents: [buf, { id: '_pool', name: 'POOL', kind: 'empty', where: 'tube', pos: 24 }, { id: '_load', name: 'LOAD', kind: 'empty', where: 'tube', pos: 23 }],
+      steps: []
+    };
+    const hs = Object.assign({}, s, {
+      _hand: true, _handMin: handMinOf(P), samples: samples, src: 'plate', fromRun: false,
+      dest: 'tube', destTube: '_pool', loadDest: 'tube', loadTube: '_load',
+      dilTo: 'plate', dilCol: 1, dilutionRun: 'same', buffer: '_buf'
+    });
+    H.steps = [hs];
+    return { P: H, s: hs };
+  }
+
+  /* What a person does, in order, from a solve. Every number is read off `sol`; nothing is
+   * worked out here except the names written on the tubes. Positions are never mentioned:
+   * by hand, a tube is known by its label. */
+  function num3(v) {
+    if (!isFinite(v)) return '—';
+    const a = Math.abs(v), d = a >= 100 ? 0 : a >= 10 ? 1 : a >= 1 ? 2 : 3;
+    return String(+(+v).toFixed(d));
+  }
+  function benchSteps(P, s, sol) {
+    const job = poolJob(s), U = job === 'pool' ? 'nM' : poolJobUnit(s);
+    const V = v => fmt2(v) + ' µL';
+    const C = v => num3(v) + ' ' + U;
+    const bufName = (P && P.handBuffer) || 'buffer';
+    const mixTxt = n => +n > 0 ? 'mix by pipetting up and down ' + (+n) + ' times' : 'mix by pipetting up and down';
+    const mixN = job === 'pool' ? Math.max(+s.mix || 0, 10) : (+s.mix || 10);
+    const out = { title: (P && P.name) || 'Bench sheet', job: job, unit: U, steps: [], finale: null, labels: [], summary: '', table: [] };
+    if (!sol || !sol.ok) return out;
+    const S = (stage, label, text, detail) => out.steps.push({ stage: stage, stage_label: label, text: text, detail: detail || '' });
+    const made = sol.samples.filter(o => o.dilute && o.dilute.steps && o.dilute.steps.length);
+    /* A finished tube is NAME-N (normalized) or NAME-DIL (diluted); its line says what it came
+       to. A concentration in the label read like a quantity to measure on a line whose volumes
+       are the thing the eye is hunting for. */
+    const finalLabel = o => job === 'pool' ? null : o.name + (job === 'normalize' ? '-N' : '-DIL');
+    const labelOf = (o, j) => {
+      const last = j === o.dilute.steps.length - 1;
+      return last && job !== 'pool' ? finalLabel(o) : o.name + '-D' + (j + 1);
+    };
+    // what each sample is drawn from when it goes into the pool
+    const srcOf = o => o.dilute ? labelOf(o, o.dilute.steps.length - 1) : o.name;
+    const tubes = [];
+    for (const o of made) o.dilute.steps.forEach((x, j) => tubes.push(labelOf(o, j)));
+    const usedPool = job === 'pool' && sol.samples.some(o => o.vol > 0);
+    if (usedPool) tubes.push('POOL');
+    if (usedPool && sol.load) tubes.push('LOAD');
+    out.labels = tubes;
+
+    // 0 - have ready
+    const READY = 'Have ready';
+    if (sol.buffer_total_ul > 0) S(0, READY, V(sol.buffer_total_ul) + ' of ' + bufName + ' in all', 'a little extra for pipetting loss');
+    if (tubes.length) { S(0, READY, tubes.length + ' empty tube' + (tubes.length === 1 ? '' : 's') + ', labelled', tubes.join(' · ')); out.steps[out.steps.length - 1].plain = true; }
+    S(0, READY, 'Mix and spin down every sample before you draw from it', 'a stock that has settled is not at the concentration you measured');
+
+    // 1 - dilutions, each sample's series in order
+    const DIL = job === 'pool' ? 'Dilute first' : job === 'normalize' ? 'Normalize' : 'Dilute';
+    for (const o of made) {
+      o.dilute.steps.forEach((x, j) => {
+        const from = j === 0 ? o.name : labelOf(o, j - 1), into = labelOf(o, j);
+        S(1, DIL, 'Into ' + into + ': ' + V(x.buffer_ul) + ' ' + bufName + ', then ' + V(x.stock_ul) + ' of ' + from + ' — ' + mixTxt(s.mix || 10),
+          V(x.final_ul) + ' at ' + C(x.nm_after) + ' · 1:' + num3(x.final_ul / Math.max(x.stock_ul, 1e-9)) +
+          (o.dilute.steps.length > 1 ? ' · step ' + (j + 1) + ' of ' + o.dilute.steps.length : ''));
+      });
+      out.table.push({ name: o.name, measured: C(o.nm), take: '', into: labelOf(o, o.dilute.steps.length - 1), ends: C(o.dilute.steps[o.dilute.steps.length - 1].nm_after), vol: V(o.dilute.final_ul) });
+    }
+
+    if (job !== 'pool') {
+      const left = sol.samples.filter(o => !o.dilute);
+      for (const o of left) S(1, DIL, o.name + ' is already at its target — use it as it is', C(o.nm));
+      out.summary = made.length + ' sample' + (made.length === 1 ? '' : 's') + (job === 'normalize' ? ' to ' + C(sol.work_nm) + ' in ' + V(sol.work_vol_ul) + ' each' : ', each to its own target') +
+        ' · ' + V(sol.buffer_total_ul) + ' of ' + bufName;
+      out.finale = { where: 'The tubes labelled ' + made.map(finalLabel).join(', ') + '.',
+        what: made.map(o => o.name + ': ' + V(o.dilute.final_ul) + ' at ' + C(o.dilute.steps[o.dilute.steps.length - 1].nm_after)).join(' · '),
+        end: 'Yes.' + (made.some(o => o.dilute.steps.length > 1) ? ' The -D1, -D2… tubes in between can go once you are sure of the result.' : '') };
+      return out;
+    }
+
+    // 2 - the pool: buffer first, so every sample goes into liquid
+    const POOL = 'Make the pool';
+    if (sol.buffer_ul > 0) S(2, POOL, 'Into POOL: ' + V(sol.buffer_ul) + ' ' + bufName, 'buffer first, so every sample goes into liquid');
+    for (const o of sol.samples) {
+      if (!(o.vol > 0)) continue;
+      S(2, POOL, 'Add ' + V(o.vol) + ' of ' + srcOf(o) + ' to POOL',
+        num3(o.effNm) + ' nM · ' + num3(o.fmol) + ' fmol · ' + num3(o.pct) + '% of the pool · fresh tip');
+      out.table.push({ name: o.name, measured: C(o.nm), take: V(o.vol), into: 'POOL', from: srcOf(o), fmol: num3(o.fmol), pct: num3(o.pct) });
+    }
+    S(2, POOL, 'Mix POOL — pipette up and down ' + mixN + ' times, then spin down',
+      V(sol.total_ul) + ' at ' + num3(sol.pool_nm) + ' nM · ' + num3(sol.pool_fmol) + ' fmol');
+    const L = sol.load;
+    if (L) {
+      S(3, 'Dilute the pool to what you load', 'Into LOAD: ' + V(L.buffer_ul) + ' ' + bufName + ', then ' + V(L.stock_ul) + ' of POOL — ' + mixTxt(mixN),
+        V(L.final_ul) + ' at ' + num3(L.nm_after) + ' nM · 1:' + num3(L.factor));
+    }
+    out.summary = sol.n + ' samples · ' + (L ? V(L.final_ul) + ' at ' + num3(L.nm_after) + ' nM to load, from a ' : '') +
+      V(sol.total_ul) + ' pool at ' + num3(sol.pool_nm) + ' nM · ' + num3(sol.pool_fmol) + ' fmol';
+    out.finale = L
+      ? { where: 'The tube labelled LOAD.', what: V(L.final_ul) + ' at ' + num3(L.nm_after) + ' nM.',
+          end: 'Yes — that is what goes on the sequencer.', sub: 'POOL keeps ' + V(L.spare_ul) + ' at ' + num3(sol.pool_nm) + ' nM. That is your retain, not the one to load.' }
+      : { where: 'The tube labelled POOL.', what: V(sol.total_ul) + ' at ' + num3(sol.pool_nm) + ' nM (' + num3(sol.pool_fmol) + ' fmol).',
+          end: 'Yes, unless it is going on a sequencer: the Load tab works out the loading from here.' };
+    return out;
+  }
+
+  /* The bench sheet as plain text: for a lab notebook, an email, or a printer with nothing
+   * else on it. Tick boxes are "[ ]" so it survives any font. */
+  function benchText(B, extra) {
+    extra = extra || {};
+    const line = '─'.repeat(64), out = [];
+    out.push(B.title, 'By-hand bench sheet · ' + (extra.date || new Date().toISOString().slice(0, 10)), line);
+    if (B.summary) out.push(B.summary, '');
+    out.push('Operator: ______________   Date: ____________   Checked by: ______________', '');
+    let stage = null, n = 0;
+    for (const x of B.steps) {
+      if (x.stage_label !== stage) { stage = x.stage_label; out.push('', stage.toUpperCase()); }
+      n++;
+      out.push('[ ] ' + n + '. ' + x.text);
+      if (x.detail) out.push('       ' + x.detail);
+    }
+    if (B.finale) {
+      out.push('', 'WHAT YOU END WITH', 'Where: ' + B.finale.where, 'What:  ' + B.finale.what, 'Done?  ' + B.finale.end);
+      if (B.finale.sub) out.push('       ' + B.finale.sub);
+    }
+    if (extra.warnings && extra.warnings.length) { out.push('', 'CHECK'); for (const w of extra.warnings) out.push('! ' + w); }
+    out.push('', line, 'Worked out by PoolMate ' + VERSION + '. Check the numbers against your own SOP before you pipette.');
+    return out.join('\r\n') + '\r\n';
+  }
+
   function poolSolve(P, s, opts) {
     opts = opts || {};
+    /* By hand: solve a copy with no deck in it - see handProject. The copy carries _hand,
+       so this happens once, and every probe poolAuto makes runs on the copy too. */
+    if (P && P.byHand && !s._hand) { const H = handProject(P, s); return poolSolve(H.P, H.s, opts); }
     /* "load" is not a third way of describing a pool - it is the ABSENCE of a description.
        The analyst gives the endpoint only, poolAuto works out the pool that reaches it, and
        what is solved and emitted from here on is an ordinary nM pool. Keeping it that way
@@ -2568,11 +2748,11 @@ table.t td.r, table.t th.r { text-align: right; font-variant-numeric: tabular-nu
 
     if (!rows.length) { E('Add the samples you want to pool.'); return out; }
     if (rows.length > POOL_MAX_SAMPLES) { E('A pool can hold at most ' + POOL_MAX_SAMPLES + ' samples.'); return out; }
-    const destCap = s.dest === 'well' ? WELL_NOMINAL : TUBE_MAX;
-    const srcCap = s.src === 'tubes' ? TUBE_MAX : WELL_NOMINAL;
+    const destCap = s._hand || s.dest !== 'well' ? TUBE_MAX : WELL_NOMINAL;
+    const srcCap = s._hand || s.src === 'tubes' ? TUBE_MAX : WELL_NOMINAL;
     // Dilutions go wherever dilTo sends them, which is not always where the samples
     // came from - so their ceiling is the destination's, not the source's.
-    const dilCap = s.dilTo === 'plate' ? WELL_NOMINAL : TUBE_MAX;
+    const dilCap = s._hand || s.dilTo !== 'plate' ? TUBE_MAX : WELL_NOMINAL;
 
     // ---- read the rows
     const S = rows.map((x, i) => {
@@ -2661,7 +2841,7 @@ table.t td.r, table.t th.r { text-align: right; font-variant-numeric: tabular-nu
         if (!(o.nm > 0)) continue;
         if (perRow && !(wcO > 0)) { E('"' + o.name + '" has no target concentration.', 'Type one in its row, or set the default target.'); continue; }
         if (perRow && wcO > o.nm + 1e-9) { E('"' + o.name + '" is at ' + fmt(o.nm) + ' nM, below its ' + fmt(wcO) + ' nM target - a dilution cannot concentrate it.', 'Lower the target for that row.'); continue; }
-        if (perRow && wvO > dilCap) { E('"' + o.name + '" is to be diluted into ' + fmt(wvO) + ' µL, more than the ' + (s.dilTo === 'plate' ? 'well' : 'tube') + ' holds (' + fmt(dilCap) + ' µL).'); continue; }
+        if (perRow && wvO > dilCap) { E('"' + o.name + '" is to be diluted into ' + fmt(wvO) + ' µL, more than the ' + (!s._hand && s.dilTo === 'plate' ? 'well' : 'tube') + ' holds (' + fmt(dilCap) + ' µL).'); continue; }
         if (!(wcO > 0)) continue;
         o.toNm = wcO; o.toVol = wvO;
         const steps = dilutionSeries(o.nm, wcO, wvO, minT, step, dilCap, o.avail > 0 ? o.usable : 0, dead);
@@ -2816,7 +2996,7 @@ table.t td.r, table.t th.r { text-align: right; font-variant-numeric: tabular-nu
       o.fmol = o.vol * o.effNm;
       o.tool = o.vol > 0 ? (o.vol < TOOLS.TS_300.min || o.vol <= TOOLS.TS_50.max ? 'TS_50' : 'TS_300') : '';
       if (o.share > 0 && !(o.vol > 0) && o.nm > 0) W('"' + o.name + '" works out at under ' + fmt(step) + ' µL and rounds to nothing.', 'Pre-dilute it, or raise the pool target.');
-      else if (o.vol > 0 && o.vol < TOOLS.TS_50.min - 1e-9) E('"' + o.name + '" transfers ' + fmt2(o.vol) + ' µL. The smallest tip on this machine (' + TOOLS.TS_50.min + '-' + TOOLS.TS_50.max + ' µL) cannot deliver that, so the run would not do what the file says.',
+      else if (!s._hand && o.vol > 0 && o.vol < TOOLS.TS_50.min - 1e-9) E('"' + o.name + '" transfers ' + fmt2(o.vol) + ' µL. The smallest tip on this machine (' + TOOLS.TS_50.min + '-' + TOOLS.TS_50.max + ' µL) cannot deliver that, so the run would not do what the file says.',
         'Let the builder choose the pool for you - "' + POOL_TARGETS.load.label + '" - or pre-dilute this library, or scale the pool up.');
       else if (o.vol > 0 && o.vol < minT - 1e-9) W('"' + o.name + '" transfers ' + fmt2(o.vol) + ' µL, below the ' + fmt(minT) + ' µL minimum you set.', 'Switch "samples below the minimum" to scaling the pool up or pre-diluting.');
       else if (o.vol > 0 && o.vol < 2) W('"' + o.name + '" transfers ' + fmt2(o.vol) + ' µL. Below about 2 µL the error on a single-channel tip is a few percent.', 'Pre-dilute it, or scale the pool up.');
@@ -2832,7 +3012,7 @@ table.t td.r, table.t th.r { text-align: right; font-variant-numeric: tabular-nu
           E('The pool needs ' + fmt2(o.vol) + ' µL of "' + o.name + '", but its last dilution is only ' + fmt(o.dilute.final_ul) + ' µL (' + fmt(reach) + ' µL reachable).',
             'Set the volume of each dilution to at least ' + fmt(Math.ceil(o.vol + dead)) + ' µL, or lower the target.');
         const over = o.dilute.steps.filter(x => x.final_ul > dilCap + 1e-9);
-        if (over.length) E('Dilution step ' + over[0].step + ' of "' + o.name + '" is ' + fmt(over[0].final_ul) + ' µL, more than the ' + (s.dilTo === 'plate' ? 'well' : 'tube') + ' it goes into holds (' + fmt(dilCap) + ' µL).',
+        if (over.length) E('Dilution step ' + over[0].step + ' of "' + o.name + '" is ' + fmt(over[0].final_ul) + ' µL, more than the ' + (!s._hand && s.dilTo === 'plate' ? 'well' : 'tube') + ' it goes into holds (' + fmt(dilCap) + ' µL).',
           'Use a smaller working volume, or send the dilutions to tubes.');
       }
     }
@@ -2850,7 +3030,11 @@ table.t td.r, table.t th.r { text-align: right; font-variant-numeric: tabular-nu
       W('Buffer top-up is on but there is no final pool volume to top up to.');
     }
     out.volume_ul = wantV;
-    out.buffer_total_ul = out.buffer_ul + S.reduce((a, o) => a + (o.dilute ? o.dilute.buffer_ul : 0), 0);
+    /* Every step of a serial dilution takes buffer, not just the first: o.dilute.buffer_ul is
+       the first step's alone, and summing it under-counted a two-step dilution by the whole
+       second step. The protocol itself was never short - what the operator loads is worked
+       out from the commands - but this figure is the one people read off the screen. */
+    out.buffer_total_ul = out.buffer_ul + S.reduce((a, o) => a + (o.dilute ? o.dilute.steps.reduce((b, st) => b + st.buffer_ul, 0) : 0), 0);
     out.total_ul = out.sample_ul + out.buffer_ul;
     out.pool_fmol = S.reduce((a, o) => a + o.fmol, 0);
     out.pool_nm = out.total_ul > 0 ? out.pool_fmol / out.total_ul : 0;
@@ -3917,7 +4101,7 @@ table.t td.r, table.t th.r { text-align: right; font-variant-numeric: tabular-nu
     newProject, applyTemplate, addReagent, nextFree, stepDefaults, generate, parseDepot, makeZip, crc32, poolLoadDest,
     worklistRacks, worklistStages, poolTableCsv, jobTableCsv, readDonorXml, depotXmlFrom, profileFromExport,
     plateCode, tubesCode, resCode, resCount, coldCode, temperPositions, findBase, tmxCode, describePos, posInfo, activeColumn, usesColumn,
-    poolJob, poolJobUnit, poolSolve, poolAuto, poolDest, poolVessels, poolRows, blankPoolRows, startVolumes, poolHalf, dilutionProject, dilutionSeries, poolFreeVessels, poolPlan, planToStep, applyPoolPlan,
+    poolJob, poolJobUnit, poolSolve, poolAuto, handProject, benchSteps, benchText, HAND_MIN, poolDest, poolVessels, poolRows, blankPoolRows, startVolumes, poolHalf, dilutionProject, dilutionSeries, poolFreeVessels, poolPlan, planToStep, applyPoolPlan,
     parseWorklistCsv, worklistToStep, applyWorklist, poolPlace,
     nmFromNg, ngFromNm, sampleNm, poolUnit, wellName, parseWell, vesselLabel, tubeRackPos, roundTo,
     fmt, fmt2, fmtVol, wells, h, ascii, timeStr, uid
@@ -5346,8 +5530,25 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
   function doRedo() { if (!redo.length) return; undo.push(JSON.stringify(P)); const s = redo.pop(); P = JSON.parse(s); lastSnap = s; changed(true, true); }
 
   let snapTimer = null;
+  /* By hand there is no protocol, so the checks that matter are the pool's own. The robot
+     result is still worked out - from a copy with byHand off, so it is the ordinary one - because
+     the rest of the program expects one to exist; in by-hand mode nothing of it is shown. */
+  let HS = {};
+  function regen() {
+    R = EP.generate(P.byHand ? Object.assign({}, P, { byHand: false }) : P, DEPOTS[P.instrument]);
+    HS = {};
+    if (!HAND()) return;
+    const checks = [];
+    for (const s of P.steps) {
+      if (s.type !== 'pool') continue;
+      const sol = HS[s.id] = EP.poolSolve(P, s);
+      for (const e of sol.errors) checks.push({ level: 'error', msg: e.msg, fix: e.fix, step: s.id });
+      for (const w of sol.warnings) checks.push({ level: 'warn', msg: w.msg, fix: w.fix, step: s.id });
+    }
+    R = Object.assign({}, R, { checks: checks, errors: checks.filter(x => x.level === 'error').length, warnings: checks.filter(x => x.level === 'warn').length });
+  }
   function changed(full, noSnap) {
-    R = EP.generate(P, DEPOTS[P.instrument]);
+    regen();
     persist();
     if (!noSnap) { clearTimeout(snapTimer); if (full) snapshot(); else snapTimer = setTimeout(snapshot, 600); }
     if (full) render(); else refresh();
@@ -5385,7 +5586,11 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
   /* Normalize and Dilute are jobs of the pool step, so they live on its tab - under their own name. */
   function runJob() { const s = P.steps.find(x => x.type === 'pool'); return s ? EP.poolJob(s) : 'pool'; }
   const JOB_NAME = { pool: 'Pool', normalize: 'Normalize', dilute: 'Dilute' };
+  /* By hand: the same calculations with no robot - only for the jobs a person does at the
+     bench with a pipette. A clean-up or a master mix stays a robot job whatever the flag says. */
+  function HAND() { return !!(P && P.byHand) && poolRun(); }
   function tabList() {
+    if (HAND()) return [['run', 'Run'], ['pool', JOB_NAME[runJob()]], ['load', 'Load'], ['review', 'Bench sheet']];
     return poolRun()
       ? [['run', 'Run'], ['pool', JOB_NAME[runJob()]], ['load', 'Load'], ['deck', 'Deck'], ['reagents', 'Reagents'], ['steps', 'Steps'], ['review', 'Review & export']]
       : [['run', 'Run'], ['deck', 'Deck'], ['reagents', 'Reagents'], ['steps', 'Steps'], ['pool', 'Pool'], ['load', 'Load'], ['review', 'Review & export']];
@@ -5397,7 +5602,7 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
        second copy that can be left behind at the next release. */
     const v = $('#ver'); if (v && !v.textContent) v.textContent = EP.VERSION;
     $('#pname').value = P.name;
-    $('#inst').innerHTML = Object.values(EP.INSTR).map(x => '<button data-inst="' + x.id + '" class="' + (x.id === P.instrument ? 'on' : '') + '">' + h(x.name.replace('epMotion ', '')) + '<small>' + h((x.nick || '').split(' · ')[0]) + '</small></button>').join('');
+    $('#inst').innerHTML = HAND() ? '<button class="on" data-tab="run" title="Change on the Run tab">By hand<small>no robot</small></button>' : Object.values(EP.INSTR).map(x => '<button data-inst="' + x.id + '" class="' + (x.id === P.instrument ? 'on' : '') + '">' + h(x.name.replace('epMotion ', '')) + '<small>' + h((x.nick || '').split(' · ')[0]) + '</small></button>').join('');
     const tabs = tabList();
     $('#tabs').innerHTML = tabs.map((t, i) => {
       let b = '';
@@ -5418,6 +5623,7 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
 
   // ------------------------------------------------------------------ render
   function render() {
+    if (!tabList().some(t => t[0] === tab)) tab = 'run';
     renderTop();
     const m = $('#main');
     if (tab === 'run') m.innerHTML = runTab();
@@ -5555,22 +5761,34 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
       '<div style="margin-top:18px" class="f"><span class="lab">Re-using a plate? Mark the columns that are already used</span><div class="chips">' +
       Array.from({ length: 12 }, (_, i) => '<button class="chip ' + (P.spentCols.indexOf(i + 1) >= 0 ? 'on' : '') + '" data-spent="' + (i + 1) + '">' + (i + 1) + '</button>').join('') +
       '</div><span class="hint">The builder warns you if any step would put liquid into one of these.</span></div></div></div>';
+    const hand = HAND();
+    const who = !pooling ? '' : '<div class="f" style="margin-top:18px"><span class="lab">Who pipettes?</span><div class="pcards">' +
+      [['robot', 'The epMotion', 'flask', 'Write a protocol for the robot, with a deck and a setup sheet.'],
+       ['hand', 'Me, by hand', 'hand', 'Just the numbers: step-by-step instructions, as text, PDF or a phone checklist.']].map(o =>
+        '<button class="pcard ' + ((o[0] === 'hand') === hand ? 'on' : '') + '" data-who="' + o[0] + '" type="button"><span class="ic">' + icon(o[2], 'sm') + '</span>' +
+        '<span><b>' + o[1] + '</b><span>' + o[3] + '</span></span></button>').join('') + '</div></div>';
+    const handFields = !hand ? '' : '<div class="grid2" style="margin-top:14px">' +
+      '<div class="f"><label for="hmin">Smallest volume you will pipette</label><div class="in"><input id="hmin" type="number" min="0.1" step="0.1" data-p="handMin" data-num="1" value="' + h(P.handMin || EP.HAND_MIN) + '"><span class="unit">µL</span></div>' +
+      '<span class="hint">Nothing in the plan goes below this. Anything that would is diluted first or scaled up, as you choose on the ' + JOB_NAME[runJob()] + ' tab.</span></div>' +
+      '<div class="f"><label for="hbuf">Buffer / diluent</label><div class="in"><input id="hbuf" data-p="handBuffer" value="' + h(P.handBuffer || '') + '" placeholder="buffer" spellcheck="false"></div>' +
+      '<span class="hint">The name used in the instructions — EB, water, low-TE.</span></div></div>';
     const onward = pooling
       ? '<div class="note good" style="margin-top:16px"><b>Everything else for this run is on the ' + JOB_NAME[runJob()] + ' tab.</b> ' +
-        (runJob() === 'pool' ? 'Enter what you measured for each library and what you want to load; the builder places the tubes, writes the transfers and checks the deck. '
+        (hand ? 'Enter what you measured and what you want; the steps to pipette appear as you type, and the Bench sheet tab gives you them to take to the lab. '
+        : runJob() === 'pool' ? 'Enter what you measured for each library and what you want to load; the builder places the tubes, writes the transfers and checks the deck. '
           : 'Enter what you measured and what you want each sample diluted to; the builder plans every dilution, places the vessels, mixes each one and checks the deck. ') +
         '<button class="btn primary" data-tab="pool" type="button" style="margin-top:10px">' + icon('pool', 'sm') + (runJob() === 'pool' ? 'Go to the libraries' : 'Go to the samples') + '</button></div>'
       : '';
     return '<div class="panel"><div class="ph"><div class="eyebrow">' + h(tabNo('run')) + '</div><h2>What are you running?</h2>' +
       '<p>Pick the job first — it decides which of the tabs above you actually need. Then the instrument.</p></div>' +
-      '<div class="pb">' + jobCards +
-      '<div class="f" style="margin-top:18px"><span class="lab">Instrument</span><div class="inst-cards">' + insts + '</div></div>' +
-      onward + '</div></div>' + instrumentCard() + colFields +
+      '<div class="pb">' + jobCards + who + handFields +
+      (hand ? '' : '<div class="f" style="margin-top:18px"><span class="lab">Instrument</span><div class="inst-cards">' + insts + '</div></div>') +
+      onward + '</div></div>' + (hand ? '' : instrumentCard() + colFields +
       '<div class="panel"><div class="pb">' +
       '<div class="grid2">' +
       '<label class="chk"><input type="checkbox" data-p="setupPrompts"' + (P.setupPrompts ? ' checked' : '') + '><span><b>Setup reminders at the start</b><br><span class="muted small">The run pauses and tells the operator what to load where.</span></span></label>' +
       '<label class="chk"><input type="checkbox" data-p="endPrompt"' + (P.endPrompt ? ' checked' : '') + '><span><b>"Run complete" message at the end</b><br><span class="muted small">Says where the product is.</span></span></label>' +
-      '</div></div></div>';
+      '</div></div></div>');
   }
   function plateGrid(interactive) {
     const sc = P.sampleCol - 1;
@@ -6021,6 +6239,7 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
     return L.find(s => s.id === selPool) || L[0];
   }
   function solFor(s) {
+    if (HAND()) return HS[s.id] || (HS[s.id] = EP.poolSolve(P, s));
     const hit = (R && R.pools || []).find(p => p.stepId === s.id);
     return hit ? hit.sol : EP.poolSolve(P, s);
   }
@@ -6042,7 +6261,7 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
   function jobUnitLabel(s) { return EP.poolJobUnit(s); }
   function jobCols(s) {
     const mass = jobUnitLabel(s) !== 'nM', per = EP.poolJob(s) === 'dilute';
-    const c = [['name', 'Sample'], ['pos', s.src === 'tubes' ? 'Tube on the rack' : 'Plate well']];
+    const c = HAND() ? [['name', 'Sample']] : [['name', 'Sample'], ['pos', s.src === 'tubes' ? 'Tube on the rack' : 'Plate well']];
     if (!mass) c.push(['unit', 'Measured as']);
     c.push(['conc', mass ? 'Concentration ng/µL' : 'Concentration']);
     if (!mass) c.push(['size', 'Fragment size']);
@@ -6079,7 +6298,7 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
       '<div class="quick" style="margin-top:10px">' +
       '<button class="btn" data-pact="addrows" data-ps="' + s.id + '">' + icon('plus', 'sm') + 'Add 8 rows</button>' +
       '<button class="btn ghost" data-pact="fill" data-ps="' + s.id + '">Fill size &amp; volume down</button>' +
-      '<button class="btn ghost" data-pact="autopos" data-ps="' + s.id + '">' + (s.src === 'tubes' ? 'Number the tubes 1, 2, 3…' : 'Fill the wells down column 1') + '</button>' +
+      (HAND() ? '' : '<button class="btn ghost" data-pact="autopos" data-ps="' + s.id + '">' + (s.src === 'tubes' ? 'Number the tubes 1, 2, 3…' : 'Fill the wells down column 1') + '</button>') +
       '<button class="btn ghost" data-pact="clearrows" data-ps="' + s.id + '">Clear the table</button></div>' +
       '<p class="muted small" style="margin:10px 2px 0">' + (n ? n + ' sample' + (n === 1 ? '' : 's') + '. ' : 'No samples yet — a row counts once it has a name or a concentration. ') +
       'The volume you have lets the builder check that no dilution draws more than the vessel holds.</p></div></div>';
@@ -6098,13 +6317,17 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
       '<span class="hint">' + (job === 'normalize' ? 'Must be at or below the weakest sample — a dilution cannot concentrate.' : 'A row with its own target ignores this.') + '</span></div>' +
       '<div class="f"><label for="jv' + s.id + '">' + (job === 'normalize' ? 'Volume of each' : 'Default volume') + '</label><div class="in"><input id="jv' + s.id + '" type="number" min="1" step="1" data-s="' + s.id + '" data-k="workVol" data-num="1" value="' + h(s.workVol || 20) + '"><span class="unit">µL</span></div>' +
       '<span class="hint">What you want to be holding of each sample at that concentration.</span></div>' +
-      '<div class="f"><label for="pbuf' + s.id + '">Buffer / diluent</label><div class="in"><select id="pbuf' + s.id + '" data-s="' + s.id + '" data-k="buffer">' +
+      (HAND() ? handBufField(sol) :       '<div class="f"><label for="pbuf' + s.id + '">Buffer / diluent</label><div class="in"><select id="pbuf' + s.id + '" data-s="' + s.id + '" data-k="buffer">' +
       '<option value="">— none —</option>' + reagentOptions(s.buffer, r => r.kind !== 'empty').replace('<option value="">— choose —</option>', '') +
-      '</select></div><span class="hint">Needs ' + EP.fmt(sol.buffer_total_ul) + ' µL for this run.</span></div>' +
+      '</select></div><span class="hint">Needs ' + EP.fmt(sol.buffer_total_ul) + ' µL for this run.</span></div>') +
       '<div class="f"><label for="pmix' + s.id + '">Mix each dilution</label><div class="in"><select id="pmix' + s.id + '" data-s="' + s.id + '" data-k="mix" data-num="1">' +
       [[5, '5×'], [10, '10×'], [12, '12×'], [15, '15×'], [20, '20×']].map(o => '<option value="' + o[0] + '"' + (+s.mix === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') +
       '</select></div><span class="hint">Pipetting up and down, 60% of the volume. Every step of a serial dilution is mixed before the next one draws from it.</span></div>' +
       '</div></div></div>';
+  }
+  function handBufField(sol) {
+    return '<div class="f"><label for="hbuf2">Buffer / diluent</label><div class="in"><input id="hbuf2" data-p="handBuffer" value="' + h(P.handBuffer || '') + '" placeholder="buffer" spellcheck="false"></div>' +
+      '<span class="hint">You need ' + EP.fmt(sol.buffer_total_ul) + ' µL in all.</span></div>';
   }
   function jobWhere(s) {
     return '<div class="rg"><div>' +
@@ -6123,6 +6346,7 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
       '</div></div><div><div id="poolmap">' + poolMap(s, true) + '</div></div></div>';
   }
   function jobOut(s) {
+    if (HAND()) return handOut(s);
     const sol = solFor(s), job = EP.poolJob(s), U = jobUnitLabel(s);
     const errs = sol.errors, warns = sol.warnings, notes = sol.notes;
     const made = sol.samples.filter(o => o.dilute && o.dilute.to);
@@ -6158,17 +6382,20 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
     return '<div class="panel"><div class="ph"><div class="eyebrow">' + h(tabNo('pool')) + '</div><h2>' + (job === 'normalize' ? 'Normalize libraries' : 'Dilute samples') + '</h2>' +
       '<p>' + (job === 'normalize' ? 'Bring every library to the same concentration, each in its own well or tube. '
         : 'Dilute each sample to the concentration and volume you want — a different one per sample if you like. ') +
-      'The builder plans every dilution, splits the strong ones into serial steps, places the vessels and mixes each one. Nothing is pooled.</p></div>' +
-      '<div class="pb">' + jobWhere(s) + '</div></div>' +
+      (HAND() ? 'PoolMate plans every dilution and splits the strong ones into serial steps, so no volume falls below the smallest you pipette. Nothing is pooled.</p></div>'
+        : 'The builder plans every dilution, splits the strong ones into serial steps, places the vessels and mixes each one. Nothing is pooled.</p></div>') +
+      (HAND() ? '</div>' : '<div class="pb">' + jobWhere(s) + '</div></div>') +
       jobSamplesPanel(s, sol) + jobTargetPanel(s, sol) +
-      '<div class="panel" id="poolout">' + jobOut(s) + '</div>';
+      '<div class="panel" id="poolout">' + (HAND() ? handOut(s) : jobOut(s)) + '</div>';
   }
   function poolTab() {
     const L = poolSteps();
     if (L.length && EP.poolJob(curPool()) !== 'pool') return jobTab(curPool());
     const head = '<div class="panel"><div class="ph"><div class="eyebrow">' + h(tabNo('pool')) + '</div><h2>Pool libraries</h2>' +
-      '<p>Enter what you measured and what you are aiming for; the builder works out how much of each sample to take, ' +
-      'adds the buffer, and writes the transfers into the protocol. Nothing else is needed — no worklist files.</p></div>';
+      (HAND() ? '<p>Enter what you measured and what you are aiming for; PoolMate works out how much of each sample to take and how much buffer to add, ' +
+        'and writes it out as steps for you to pipette.</p></div>'
+      : '<p>Enter what you measured and what you are aiming for; the builder works out how much of each sample to take, ' +
+      'adds the buffer, and writes the transfers into the protocol. Nothing else is needed — no worklist files.</p></div>');
     if (!L.length) {
       return head + '<div class="pb"><div class="emptystate">' + icon('pool', 'lg') +
         '<p><b>No pool yet.</b><br>Start one, or bring in a plan you already made in PoolMate.</p>' +
@@ -6182,7 +6409,7 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
       '<button class="chip" data-pact="new" title="Another pool in the same run">+ another pool</button>' +
       (L.length > 1 ? '<button class="chip" data-pact="del" data-ps="' + s.id + '" title="Delete this pool">' + icon('trash', 'sm') + '</button>' : '') +
       '</div>' : '';
-    return head + '<div class="pb">' + chips + poolWhere(s) + '</div></div>' +
+    return head + '<div class="pb">' + chips + (HAND() ? '' : poolWhere(s)) + '</div></div>' +
       poolSamplesPanel(s, sol) + poolTargetPanel(s, sol) + poolLoadPanel(s, sol) + poolAdvancedPanel(s) +
       '<div class="panel" id="poolout">' + poolOut(s) + '</div>';
   }
@@ -6221,7 +6448,7 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
   function poolCols(s) {
     const tubes = s.src === 'tubes';
     return [['name', 'Sample'], ['pos', tubes ? 'Tube on the rack' : 'Plate well'], ['unit', 'Measured as'],
-      ['conc', 'Concentration'], ['size', 'Fragment size'], ['avail', 'Volume you have'], ['share', 'Share of the pool']];
+      ['conc', 'Concentration'], ['size', 'Fragment size'], ['avail', 'Volume you have'], ['share', 'Share of the pool']].filter(c => !(HAND() && c[0] === 'pos'));
   }
   function poolSamplesPanel(s, sol) {
     const rows = (s.samples || []).map((x, i) => {
@@ -6229,7 +6456,7 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
       const U = EP.poolUnit(x.unit), mol = U.molar;
       return '<tr><td class="n">' + (i + 1) + '</td>' +
         '<td><input ' + a('name') + ' value="' + h(x.name || '') + '" placeholder="sample ' + (i + 1) + '" spellcheck="false"></td>' +
-        '<td>' + (s.src === 'tubes' ? tubeCell(s, x, i, a) : wellCell(s, x, i, a)) + '</td>' +
+        (HAND() ? '' : '<td>' + (s.src === 'tubes' ? tubeCell(s, x, i, a) : wellCell(s, x, i, a)) + '</td>') +
         '<td><select ' + a('unit') + '>' + Object.keys(EP.POOL_UNITS).map(k =>
           '<option value="' + k + '"' + (k === (EP.POOL_UNITS[x.unit] ? x.unit : 'ngul') ? ' selected' : '') + '>' + h(EP.POOL_UNITS[k].label) + '</option>').join('') + '</select></td>' +
         '<td><input type="number" min="0" step="0.01" ' + a('conc') + ' value="' + h(x.conc || '') + '" placeholder="0"></td>' +
@@ -6249,7 +6476,7 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
       '<div class="quick" style="margin-top:10px">' +
       '<button class="btn" data-pact="addrows" data-ps="' + s.id + '">' + icon('plus', 'sm') + 'Add 8 rows</button>' +
       '<button class="btn ghost" data-pact="fill" data-ps="' + s.id + '">Fill size &amp; volume down</button>' +
-      '<button class="btn ghost" data-pact="autopos" data-ps="' + s.id + '">' + (s.src === 'tubes' ? 'Number the tubes 1, 2, 3…' : 'Fill the wells down column 1') + '</button>' +
+      (HAND() ? '' : '<button class="btn ghost" data-pact="autopos" data-ps="' + s.id + '">' + (s.src === 'tubes' ? 'Number the tubes 1, 2, 3…' : 'Fill the wells down column 1') + '</button>') +
       '<button class="btn ghost" data-pact="clearrows" data-ps="' + s.id + '">Clear the table</button>' +
       '<span class="spacer"></span>' +
       '<button class="btn ghost" data-pact="import">' + icon('upload', 'sm') + 'Import plan / CSV</button>' +
@@ -6330,9 +6557,9 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
       '<div class="f wide" style="margin-top:14px"><span class="lab">Target</span>' + tgt + '</div>' +
       '<div id="pooldecide">' + poolDecision(s, sol) + '</div>' +
       '<div class="grid2" style="margin-top:14px">' + f + topUp +
-      '<div class="f"><label for="pbuf' + s.id + '">Buffer / diluent</label><div class="in"><select id="pbuf' + s.id + '" data-s="' + s.id + '" data-k="buffer">' +
+      (HAND() ? handBufField(sol) :       '<div class="f"><label for="pbuf' + s.id + '">Buffer / diluent</label><div class="in"><select id="pbuf' + s.id + '" data-s="' + s.id + '" data-k="buffer">' +
       '<option value="">— none —</option>' + reagentOptions(s.buffer, r => r.kind !== 'empty').replace('<option value="">— choose —</option>', '') +
-      '</select></div><span class="hint">Needs ' + EP.fmt(sol.buffer_total_ul) + ' µL for this pool' + (sol.buffer_total_ul > 0 ? ' (top-up and any dilutions).' : '.') + '</span></div>' +
+      '</select></div><span class="hint">Needs ' + EP.fmt(sol.buffer_total_ul) + ' µL for this pool' + (sol.buffer_total_ul > 0 ? ' (top-up and any dilutions).' : '.') + '</span></div>') +
       '<div class="f"><label for="pmix' + s.id + '">Mix the finished pool</label><div class="in"><select id="pmix' + s.id + '" data-s="' + s.id + '" data-k="mix" data-num="1">' +
       [[0, 'No mixing'], [5, '5×'], [10, '10×'], [12, '12×'], [15, '15×'], [20, '20×']].map(o => '<option value="' + o[0] + '"' + (+s.mix === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') +
       '</select></div><span class="hint">Pipetting up and down in the pool vessel, 60% of its volume.</span></div>' +
@@ -6355,18 +6582,20 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
       '<input id="pl_' + k + s.id + '" type="number" min="0" step="' + (step || 1) + '" data-s="' + s.id + '" data-k="' + k + '" data-num="1" value="' + h(s[k] || '') + '">' +
       '<span class="unit">' + unit + '</span></div>' + (hint ? '<span class="hint">' + h(hint) + '</span>' : '') + '</div>';
     const toggle = '<label class="chk wide"><input type="checkbox" data-pact="loadtoggle" data-ps="' + s.id + '"' + (on ? ' checked' : '') + '>' +
-      '<span><b>Dilute the pool to a loading concentration, in the same run</b><br><span class="muted small">' +
-      'Off: the run ends with the neat pool and you dilute it yourself. On: a second vessel comes off the run at the concentration and volume you load.</span></span></label>';
+      (HAND() ? '<span><b>Dilute the pool to a loading concentration</b><br><span class="muted small">' +
+        'On: the steps go on to make a second tube, LOAD, at the concentration and volume you load. The pool tube is then your retain.</span></span></label>'
+      : '<span><b>Dilute the pool to a loading concentration, in the same run</b><br><span class="muted small">' +
+      'Off: the run ends with the neat pool and you dilute it yourself. On: a second vessel comes off the run at the concentration and volume you load.</span></span></label>');
     let body = '';
     if (on) {
       body = '<div class="grid2" style="margin-top:14px">' +
         num('loadNm', 'Loading concentration', 'nM', 'What the sequencer asks for — 4 nM for most Illumina runs.', 0.1) +
         num('loadVol', 'Loading volume', 'µL', 'How much you want to end up holding at that concentration.') +
-        '<div class="f wide"><span class="lab">Where the loading dilution goes</span>' + vesselBtn(s, 'load') +
-        '<span class="hint">The second vessel — never the one the pool is built in.</span></div>' +
+        (HAND() ? '' : '<div class="f wide"><span class="lab">Where the loading dilution goes</span>' + vesselBtn(s, 'load') +
+        '<span class="hint">The second vessel — never the one the pool is built in.</span></div>') +
         '</div>';
       const ld = sol.load;
-      if (ld) body += '<div class="note good" style="margin-top:12px"><b>' + h(EP.vesselLabel(ld.to)) + ' is what you load:</b> ' +
+      if (ld) body += '<div class="note good" style="margin-top:12px"><b>' + h(HAND() ? 'LOAD' : EP.vesselLabel(ld.to)) + ' is what you load:</b> ' +
         EP.fmt(ld.final_ul) + ' µL at ' + EP.fmt(ld.nm_after) + ' nM — ' + EP.fmt2(ld.stock_ul) + ' µL of the pool + ' +
         EP.fmt2(ld.buffer_ul) + ' µL buffer, a 1:' + EP.fmt(ld.factor) + ' dilution. The pool vessel keeps ' +
         EP.fmt(ld.spare_ul) + ' µL at ' + EP.fmt(sol.pool_nm) + ' nM — that is <b>not</b> the one to load.</div>';
@@ -6410,15 +6639,16 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
         ['bump', 'Scale the whole pool up until they fit'],
         ['dilute', 'Pre-dilute just those samples in this run'],
         ['flag', 'Leave them and warn me']], 'A library far stronger than the rest is the usual reason a transfer comes out under 1 µL.') +
-      ((s.lowVol === 'dilute' || s.normalise) ? sel('dilTo', 'Put the dilutions in', [['tubes', 'Free tubes in the rack'], ['plate', 'A free plate column']]) : '') +
-      ((s.lowVol === 'dilute' || s.normalise) && s.dilTo === 'plate' ? '<div class="f"><label for="pa_dc' + s.id + '">Dilution column</label><div class="in"><select id="pa_dc' + s.id + '" data-s="' + s.id + '" data-k="dilCol" data-num="1">' + colOptions(s.dilCol) + '</select></div></div>' : '') +
+      ((s.lowVol === 'dilute' || s.normalise) && !HAND() ? sel('dilTo', 'Put the dilutions in', [['tubes', 'Free tubes in the rack'], ['plate', 'A free plate column']]) : '') +
+      ((s.lowVol === 'dilute' || s.normalise) && s.dilTo === 'plate' && !HAND() ? '<div class="f"><label for="pa_dc' + s.id + '">Dilution column</label><div class="in"><select id="pa_dc' + s.id + '" data-s="' + s.id + '" data-k="dilCol" data-num="1">' + colOptions(s.dilCol) + '</select></div></div>' : '') +
       ((s.lowVol === 'dilute') && !s.normalise ? num('workVol', 'Volume of each dilution', 'µL') : '') +
-      num('minTransfer', 'Smallest transfer to allow', 'µL', 'The builder never draws less than ' + EP.MIN_DRAW + ' µL, whatever you put here; you can only raise it.', 0.1) +
+      (HAND() ? '<div class="f"><label for="hmin2">Smallest volume you will pipette</label><div class="in"><input id="hmin2" type="number" min="0.1" step="0.1" data-p="handMin" data-num="1" value="' + h(P.handMin || EP.HAND_MIN) + '"><span class="unit">µL</span></div><span class="hint">The same setting as on the Run tab.</span></div>'
+        : num('minTransfer', 'Smallest transfer to allow', 'µL', 'The builder never draws less than ' + EP.MIN_DRAW + ' µL, whatever you put here; you can only raise it.', 0.1)) +
       (s.target === 'load' ? '' : num('aim', 'Aim for transfers of at least', 'µL', 'Only used when the builder is choosing the pool for you.', 0.5)) +
-      num('round', 'Round volumes to', 'µL', 'epBlue works in 0.001 µL; 0.1 is a sensible floor.', 0.05) +
+      num('round', 'Round volumes to', 'µL', HAND() ? 'What your pipette can set — 0.1 µL on most.' : 'epBlue works in 0.001 µL; 0.1 is a sensible floor.', 0.05) +
       num('leaveBehind', 'Leave behind in each sample', 'µL', 'What the tip cannot reach, kept out of the maths.', 0.5) +
-      sel('where', 'The plate, during pooling', [['stay', 'Leave it where it is'], ['magnet', 'On the magnet'], ['off', 'Off the magnet'], ['tmx', 'On the ThermoMixer']],
-        'Only matters if a source well still has beads in it.') +
+      (HAND() ? '' : sel('where', 'The plate, during pooling', [['stay', 'Leave it where it is'], ['magnet', 'On the magnet'], ['off', 'Off the magnet'], ['tmx', 'On the ThermoMixer']],
+        'Only matters if a source well still has beads in it.')) +
       '</div></div></details>';
   }
   /* Two vessels come off a run with a loading dilution and only one of them is the
@@ -6448,6 +6678,7 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
       '</div>';
   }
   function poolOut(s) {
+    if (HAND()) return handOut(s);
     const sol = solFor(s), dst = EP.poolDest(P, s);
     const errs = sol.errors, warns = sol.warnings, notes = sol.notes;
     const st = errs.length
@@ -6494,6 +6725,37 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
       '<p class="muted small" style="margin-top:14px">One fresh tip per sample, so nothing is carried back into a stock. ' +
       'Every command in the block is pinned to one vessel, which is why a pooling run can address more than one plate column.</p>' +
       '</div>';
+  }
+  /* By hand, the answer IS the list of steps - the same list the bench sheet, the text file
+     and the phone checklist are made from, so what is checked here is what gets printed. */
+  function benchFor(s) { return EP.benchSteps(P, s, solFor(s)); }
+  function benchListHtml(B) {
+    let out = '', stage = null, n = 0;
+    for (const x of B.steps) {
+      if (x.stage_label !== stage) { if (stage !== null) out += '</ol>'; stage = x.stage_label; out += '<div class="eyebrow" style="margin:14px 0 6px">' + h(stage) + '</div><ol class="bench" start="' + (n + 1) + '">'; }
+      n++;
+      out += '<li>' + labBold(x.text) + (x.detail ? '<div class="d">' + h(x.detail) + '</div>' : '') + '</li>';
+    }
+    if (stage !== null) out += '</ol>';
+    const F = B.finale;
+    if (F) out += '<div class="note good" style="margin-top:14px"><b>' + h(F.where) + '</b> ' + h(F.what) + '<br><span class="muted small">' + h(F.end) + (F.sub ? ' ' + h(F.sub) : '') + '</span></div>';
+    return out;
+  }
+  function handOut(s) {
+    /* The solver's notes describe the robot's vessels by position; by hand everything they
+       say is already in the steps, by tube label, so they are left out rather than reworded. */
+    const sol = solFor(s), errs = sol.errors, warns = sol.warnings, notes = [];
+    const B = benchFor(s);
+    const st = errs.length
+      ? '<div class="status err">' + icon('alert', 'lg') + '<div><b>' + errs.length + ' thing' + (errs.length > 1 ? 's' : '') + ' to sort out</b><span>The steps appear once they are fixed.</span></div></div>'
+      : '<div class="status ' + (warns.length ? 'warn' : 'ok') + '">' + icon(warns.length ? 'alert' : 'check', 'lg') + '<div><b>' + h(B.summary || 'Nothing to do yet') + '</b>' +
+        '<span>' + B.steps.length + ' steps · smallest volume ' + EP.fmt(sol.min_transfer_ul) + ' µL</span></div></div>';
+    const iss = errs.concat(warns, notes).map(m => '<div class="iss ' + (errs.indexOf(m) >= 0 ? 'error' : warns.indexOf(m) >= 0 ? 'warn' : 'info') + '">' +
+      icon(errs.indexOf(m) >= 0 || warns.indexOf(m) >= 0 ? 'alert' : 'info', 'sm') + '<div>' + h(m.msg) + (m.fix ? '<span class="fix">' + h(m.fix) + '</span>' : '') + '</div></div>').join('');
+    return '<div class="ph"><h2>What to pipette</h2><p>Recalculated as you type. Take it to the lab from the Bench sheet tab.</p></div><div class="pb">' +
+      st + (iss ? '<div class="clist" style="margin-top:12px">' + iss + '</div>' : '') +
+      (errs.length ? '' : benchListHtml(B) +
+        '<div class="row" style="margin-top:14px"><button class="btn primary" data-tab="review">' + icon('sheet', 'sm') + 'Bench sheet</button></div>') + '</div>';
   }
   /* The dilution series, and where it is going to live.
    * Only shown when something actually needs diluting - the usual case is nothing does. */
@@ -6844,7 +7106,7 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
     if (!s) return false;
     const grid = text.replace(/\r/g, '').split('\n').filter(l => l.trim()).map(l => l.split(l.indexOf('\t') >= 0 ? '\t' : ','));
     if (grid.length < 2 && grid[0].length < 2) return false;
-    const order = EP.poolJob(s) === 'pool' ? ['name', s.src === 'tubes' ? 'tube' : 'well', 'unit', 'conc', 'size', 'avail', 'share']
+    const order = EP.poolJob(s) === 'pool' ? ['name', s.src === 'tubes' ? 'tube' : 'well', 'unit', 'conc', 'size', 'avail', 'share'].filter((k, i) => !(HAND() && i === 1))
       : jobCols(s).map(c => c[0] === 'pos' ? (s.src === 'tubes' ? 'tube' : 'well') : c[0]);
     let col = order.indexOf(el.dataset.pk);
     if (col < 0) col = 0;
@@ -6966,14 +7228,16 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
      carried to the sequencer, so its concentration is the one offered here. */
   function runPools() {
     const out = [];
-    for (const p of (R && R.pools) || []) {
+    const src = HAND() ? poolSteps().map(st => ({ stepId: st.id, sol: solFor(st), hand: true })) : (R && R.pools) || [];
+    for (const p of src) {
+      if (!p.sol.ok) continue;
       const st = P.steps.find(x => x.id === p.stepId);
       if (!st || EP.poolJob(st) !== 'pool') continue;
       const dil = p.sol.load, nm = dil ? dil.nm_after : p.sol.pool_nm;
       if (!(nm > 0)) continue;
       out.push({
         id: st.id, name: 'Pool ' + (out.length + 1), nm: nm, dil: !!dil,
-        where: EP.vesselLabel(dil ? dil.to : p.dest), vol: dil ? dil.final_ul : p.sol.total_ul
+        where: p.hand ? (dil ? 'LOAD' : 'POOL') : EP.vesselLabel(dil ? dil.to : p.dest), vol: dil ? dil.final_ul : p.sol.total_ul
       });
     }
     return out;
@@ -7253,7 +7517,26 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
      protocol the .export52 is written from - deck positions from the setup sheet's own
      describer, loads from R, the bench work after the robot from the Load tab. Nothing
      here is typed twice. */
+  function labStepsFromHand() {
+    const L = poolSteps(), steps = [];
+    let finale = null;
+    L.forEach((s, i) => {
+      const B = benchFor(s), pre = L.length > 1 ? JOB_NAME[EP.poolJob(s)] + ' ' + (i + 1) + ' — ' : '';
+      for (const x of B.steps) steps.push(Object.assign({}, x, { stage: i * 10 + x.stage, stage_label: pre + x.stage_label }));
+      finale = B.finale || finale;
+    });
+    const res = runJob() === 'pool' ? loadResult() : null;
+    if (res && res.r && steps.length) {
+      for (const t of labLoadSteps(res.r)) steps.push(Object.assign({ stage: 99, stage_label: 'Load the sequencer' }, t));
+      const r = res.r;
+      finale = { where: r.platform === 'ont' ? 'On the flow cell, through the SpotON port.' : 'In the cartridge, at ' + EP.plan.fmt(r.target_pm, 2) + ' pM.',
+        what: EP.plan.fmt(r.target_fmol, 3) + ' fmol, taking ' + EP.plan.fmt(r.sum_ul, 1) + ' µL of library in all.',
+        end: 'Yes — the libraries are on the sequencer.', sub: finale && finale.sub ? finale.sub : '' };
+    }
+    return { title: P.name, sub: 'By hand · ' + steps.length + ' steps', steps: steps, finale: finale };
+  }
   function labStepsFromRun() {
+    if (HAND()) return labStepsFromHand();
     const steps = [], S = (stage, label, text, detail) => steps.push({ stage: stage, stage_label: label, text: text, detail: detail || '' });
     const inst = I(), F = EP.plan.fmt;
     // 1 - the deck
@@ -7414,7 +7697,67 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
     toast(st.files.length > 1 ? 'Saving ' + st.files.length + ' files…' : 'Saved ' + st.files[0][0]);
   }
 
+  function benchTab() {
+    const built = labStepsFromHand(), errs = R.checks.filter(c => c.level === 'error'), warns = R.checks.filter(c => c.level === 'warn');
+    const status = errs.length ? '<div class="status err">' + icon('alert', 'lg') + '<div><b>' + errs.length + ' problem' + (errs.length > 1 ? 's' : '') + ' to fix first</b><span>Click a problem to jump to it.</span></div></div>'
+      : !built.steps.length ? '<div class="status warn">' + icon('alert', 'lg') + '<div><b>Nothing to pipette yet</b><span>Enter your samples on the ' + JOB_NAME[runJob()] + ' tab.</span></div></div>'
+      : '<div class="status ' + (warns.length ? 'warn' : 'ok') + '">' + icon(warns.length ? 'alert' : 'check', 'lg') + '<div><b>' + built.steps.length + ' steps, ready to take to the lab</b><span>' +
+        (warns.length ? warns.length + ' thing' + (warns.length > 1 ? 's' : '') + ' worth a look first' : 'No problems found.') + '</span></div></div>';
+    const ok = !errs.length && built.steps.length;
+    const dis = ok ? '' : ' disabled';
+    const preview = ok ? poolSteps().map(s => benchListHtml(benchFor(s))).join('') : '';
+    return '<div class="panel"><div class="ph"><div class="eyebrow">' + h(tabNo('review')) + '</div><h2>Bench sheet</h2>' +
+      '<p>Every step to pipette, in order, with the volumes worked out. Check it against your own SOP before you start.</p></div><div class="pb">' + status +
+      (R.checks.length ? '<div class="clist" style="margin-top:12px">' + errs.concat(warns).map(issueHtml).join('') + '</div>' : '') +
+      '<div class="dl" style="margin-top:16px">' +
+      '<div class="dlcard"><div class="row">' + icon('sheet', 'lg') + '<div><b>Print or save as PDF</b><div class="fn">a sheet with tick boxes and sign-off lines</div></div></div>' +
+      '<div class="row"><button class="btn big primary" data-act="bench-print"' + dis + '>' + icon('sheet') + 'Print / save PDF</button></div></div>' +
+      '<div class="dlcard"><div class="row">' + icon('download', 'lg') + '<div><b>Text file</b><div class="fn">' + h(P.name) + '_bench.txt</div></div></div>' +
+      '<p class="muted small" style="margin:0">For a lab notebook or an email. Opens anywhere.</p>' +
+      '<div class="row"><button class="btn big" data-act="bench-txt"' + dis + '>' + icon('download') + 'Download .txt</button></div></div>' +
+      '<div class="dlcard"><div class="row">' + icon('hand', 'lg') + '<div><b>Checklist on your phone</b><div class="fn">tick each step off as you go</div></div></div>' +
+      '<p class="muted small" style="margin:0">Opens here, or save it as a page of its own to open on the phone you take to the bench. Your place is kept if the screen locks.</p>' +
+      '<div class="row"><button class="btn big" data-act="lab"' + dis + '>' + icon('hand') + 'Open the checklist</button></div></div>' +
+      '</div>' + (preview ? '<div style="margin-top:18px">' + preview + '</div>' : '') + '</div></div>';
+  }
+  function benchSheetHtml() {
+    const built = labStepsFromHand(), date = new Date().toISOString().slice(0, 10);
+    let out = '<h1>' + h(built.title) + '</h1><p class="bp-sub">By-hand bench sheet · ' + date + ' · PoolMate ' + h(EP.VERSION) + '</p>' +
+      poolSteps().map(s => '<p class="bp-sum">' + h(benchFor(s).summary) + '</p>').join('') +
+      '<table class="bp-sign"><tr><td>Operator</td><td></td><td>Date</td><td></td><td>Checked by</td><td></td></tr></table>';
+    let stage = null, n = 0;
+    for (const x of built.steps) {
+      if (x.stage_label !== stage) { if (stage !== null) out += '</table>'; stage = x.stage_label; out += '<h2>' + h(stage) + '</h2><table class="bp-steps">'; }
+      n++;
+      out += '<tr><td class="bp-box">☐</td><td class="bp-n">' + n + '</td><td>' + labBold(x.text, x.plain) + (x.detail ? '<div class="bp-d">' + h(x.detail) + '</div>' : '') + '</td></tr>';
+    }
+    if (stage !== null) out += '</table>';
+    const F = built.finale;
+    if (F) out += '<h2>What you end with</h2><p><b>' + h(F.where) + '</b> ' + h(F.what) + '<br>' + h(F.end) + (F.sub ? ' ' + h(F.sub) : '') + '</p>';
+    const w = R.checks.filter(c => c.level === 'warn');
+    if (w.length) out += '<h2>Check</h2><ul>' + w.map(c => '<li>' + h(c.msg) + '</li>').join('') + '</ul>';
+    return out + '<p class="bp-foot">Worked out by PoolMate ' + h(EP.VERSION) + '. Check the numbers against your own SOP before you pipette.</p>';
+  }
+  function benchPrint() {
+    let el = document.getElementById('benchprint');
+    if (!el) { el = document.createElement('div'); el.id = 'benchprint'; document.body.appendChild(el); }
+    el.innerHTML = benchSheetHtml();
+    document.body.classList.add('bench-print');
+    const done = () => { document.body.classList.remove('bench-print'); window.removeEventListener('afterprint', done); };
+    /* The class only means anything under @media print, so it is harmless if afterprint never
+       comes; the Load tab's own print button takes it off before printing its own page. */
+    window.addEventListener('afterprint', done);
+    window.print();
+  }
+  function benchTxt() {
+    const L = poolSteps();
+    if (!L.length) return toast('Nothing to pipette yet.');
+    const warnings = R.checks.filter(c => c.level === 'warn').map(c => c.msg);
+    const txt = L.map((s, i) => { const B = benchFor(s); if (L.length > 1) B.title = P.name + ' — ' + JOB_NAME[EP.poolJob(s)] + ' ' + (i + 1); return EP.benchText(B, { warnings: i ? [] : warnings }); }).join('\r\n\r\n');
+    download(P.name + '_bench.txt', txt, 'text/plain');
+  }
   function reviewTab() {
+    if (HAND()) return benchTab();
     const errs = R.checks.filter(c => c.level === 'error'), warns = R.checks.filter(c => c.level === 'warn'), infos = R.checks.filter(c => c.level === 'info');
     const status = errs.length ? '<div class="status err">' + icon('alert', 'lg') + '<div><b>' + errs.length + ' problem' + (errs.length > 1 ? 's' : '') + ' to fix before export</b><span>Click a problem to jump to it.</span></div></div>'
       : warns.length ? '<div class="status warn">' + icon('alert', 'lg') + '<div><b>Ready — with ' + warns.length + ' thing' + (warns.length > 1 ? 's' : '') + ' worth a look</b><span>You can export; read the warnings first.</span></div></div>'
@@ -7474,6 +7817,15 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
 
   // ------------------------------------------------------------------ side panel
   function renderSide() {
+    if (HAND()) {
+      const s = curPool(), B = s ? benchFor(s) : null, e = R.errors;
+      $('#side').innerHTML = '<div class="panel"><div class="pb">' +
+        (e ? '<div class="status err">' + icon('alert') + '<div><b>' + e + ' problem' + (e > 1 ? 's' : '') + '</b><span>fix before you pipette</span></div></div>'
+          : '<div class="status ok">' + icon('check') + '<div><b>By hand</b><span>' + (B && B.steps.length ? B.steps.length + ' steps' : 'no samples yet') + '</span></div></div>') +
+        (B && B.summary ? '<p class="muted small" style="margin:12px 0 0">' + h(B.summary) + '</p>' : '') +
+        '<div class="row" style="margin-top:14px"><button class="btn primary" data-tab="review">' + icon('sheet', 'sm') + 'Bench sheet</button></div></div></div>';
+      return;
+    }
     const e = R.errors, w = R.warnings;
     const st = e ? '<div class="status err">' + icon('alert') + '<div><b>' + e + ' problem' + (e > 1 ? 's' : '') + '</b><span>' + (w ? w + ' warning' + (w > 1 ? 's' : '') : 'fix before export') + '</span></div></div>'
       : w ? '<div class="status warn">' + icon('alert') + '<div><b>Ready, ' + w + ' warning' + (w > 1 ? 's' : '') + '</b><span>worth a look</span></div></div>'
@@ -7690,8 +8042,10 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
   function startJob(tpl) {
     snapshot();
     const keepDeck = tpl === 'blank' ? P.deck : null;
+    const hand = { byHand: P.byHand, handMin: P.handMin, handBuffer: P.handBuffer };
     P = EP.newProject(P.instrument, tpl);
     if (keepDeck) P.deck = keepDeck;
+    if (hand.byHand && (tpl === 'pool' || tpl === 'normalize' || tpl === 'dilute')) Object.assign(P, hand);
     P.name = { blank: 'NEW_PROTOCOL_v1', cleanup: 'CLEANUP_v1', mmix: 'MMIX_CLEANUP_v1', pool: 'POOL_v1', normalize: 'NORMALIZE_v1', dilute: 'DILUTE_v1' }[tpl] || 'NEW_PROTOCOL_v1';
     tab = tpl === 'blank' ? 'deck' : tpl === 'pool' || tpl === 'normalize' || tpl === 'dilute' ? 'pool' : 'steps';
     selPool = null;
@@ -7809,6 +8163,7 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
         if (busy) toast('Started a new ' + (j === 'pool' ? 'pooling run' : j === 'normalize' ? 'normalizing run' : j === 'dilute' ? 'dilution run' : 'protocol') + ' - Undo brings the old one back');
         return;
       }
+      if ((el = q('[data-who]'))) { snapshot(); P.byHand = el.dataset.who === 'hand'; return changed(true); }
       if ((el = q('[data-tab]'))) { tab = el.dataset.tab; armed = null; pick = null; render(); window.scrollTo({ top: 0 }); return; }
       if ((el = q('[data-inst]'))) return switchInstrument(el.dataset.inst);
       if ((el = q('[data-goto]'))) { const id = el.dataset.goto; const s = P.steps.find(x => x.id === id); if (s) { s.open = true; selStep = id; tab = 'steps'; render(); const c = $('[data-card="' + id + '"]'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); } return; }
@@ -7820,7 +8175,9 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
         if (a === 'ladd') { LD().extra.push({ id: 'l' + EP.uid(), name: '', conc: 0, unit: 'nM', size: 0, share: 1 }); return changed(true); }
         if (a === 'lcsv') return loadCsv();
         if (a === 'lab') return labOpen();
-        if (a === 'lprint') return window.print();
+        if (a === 'lprint') { document.body.classList.remove('bench-print'); return window.print(); }
+        if (a === 'bench-print') return benchPrint();
+        if (a === 'bench-txt') return benchTxt();
         if (a === 'export') return exportProtocol(false);
         if (a === 'export-force') return exportProtocol(true);
         if (a === 'sheet') return exportSheet();
@@ -7990,7 +8347,7 @@ return{buildWorklist,PRESETS,WELLS,fmt,autoName,buildPoolPlan,readPoolPlan,PLAN_
 
   // ------------------------------------------------------------------ boot
   try { const th = localStorage.getItem(STORE + '-theme'); if (th) document.documentElement.dataset.theme = th; } catch (e) { }
-  R = EP.generate(P, DEPOTS[P.instrument]);
+  regen();
   bind();
   render();
   labBoot();
