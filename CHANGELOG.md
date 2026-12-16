@@ -1,9 +1,36 @@
 # Changelog
 
 Version history of PoolMate. Archived snapshots live in `versions/`. Up to and including
-**v28** this was a standalone web app served from `index.html` here; from **v29** it is a
-download from the lab's toolkit repository, and `index.html` here is the page that points
-at it.
+**v28** this was a standalone planner served from `index.html` here. **v29** merged it with
+the epMotion Protocol Builder and was a lab download only. From **v30** the merged program is
+public again, at the same address.
+
+## v30 — PoolMate is public again, and sets itself up for your instrument
+
+v29 could not go on a public page: it carried the labware library (Eppendorf's) and the lab's
+own instrument setup, and anyone else would have got a tool assuming a deck they do not have.
+v30 takes both out of the public copy instead of hiding it.
+
+- **Set up your instrument.** Load one `.export52` your epMotion exported, any protocol will
+  do. PoolMate reads the model, the worktable ID, the labware library, the deck the method
+  used and the ThermoMixer position from it. You confirm what one file cannot show, the
+  tempered positions, and name it. It stays in your browser; nothing is uploaded.
+- **Instrument files.** Export a set-up instrument as a `.poolmate-instrument.json` and anyone
+  in your lab loads it with the same button, so a lab's machines are set up once.
+- **Example instruments.** PoolMate opens on an example 5073t and an example 5075t. Everything
+  works on them except the `.export52`, which needs your instrument's worktable ID and labware
+  library and stays locked until you set one up.
+- **A project from someone else's instrument** opens on the same model here, and says so,
+  instead of being refused.
+- **The 5075 is called the 5075t**, which is the model it is.
+- **The address serves the app.** The landing page is gone. What it said that the program did
+  not (what has not run on an instrument yet, where v28 is, whose trademarks these are) is
+  now at the foot of the app.
+
+**v28** stays at [`versions/PoolMate_v28.html`](versions/PoolMate_v28.html) and still runs.
+
+Not affiliated with or endorsed by Eppendorf. Check every protocol in epBlue's simulation
+before running it.
 
 ## v29 — one program: PoolMate and the epMotion Protocol Builder, merged
 
